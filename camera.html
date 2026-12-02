@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SFA MIX - Foto Check-in</title>
+<style>
+:root{font-family:Arial, sans-serif;color:#202124;background:#f3f5f6}*{box-sizing:border-box}body{margin:0;padding:16px;min-height:100vh;display:flex;align-items:center;justify-content:center}.card{width:100%;max-width:520px;background:#fff;border-radius:20px;padding:18px;box-shadow:0 8px 28px #0002}.brand{font-weight:800;color:#08777f;font-size:18px}.sub{color:#5f6368;font-size:14px;line-height:1.45;margin:8px 0 14px}video{display:block;width:100%;max-height:62vh;object-fit:cover;background:#111;border-radius:14px}button{width:100%;border:0;border-radius:12px;padding:15px;margin-top:12px;font-size:16px;font-weight:700;background:#08777f;color:white}button.secondary{background:#eef4f4;color:#055a61}button:disabled{opacity:.55}.status{font-size:13px;color:#5f6368;margin-top:10px;min-height:18px}.err{color:#b3261e}.hidden{display:none!important}</style>
+</head>
+<body>
+<div class="card">
+ <div class="brand">SFA MIX · SINAR ANUGRAH</div>
+ <h2>Foto Bukti Check-in</h2>
+ <p class="sub">Arahkan kamera belakang ke bagian depan toko. Foto diambil langsung dari kamera; galeri tidak tersedia.</p>
+ <video id="v" autoplay playsinline muted></video>
+ <button id="start">Aktifkan Kamera</button>
+ <button id="take" class="hidden">Ambil Foto</button>
+ <button id="cancel" class="secondary">Batal</button>
+ <div id="status" class="status">Menyiapkan kamera…</div>
+</div>
+<script>
+(function(){
+ 'use strict';
+ var params=new URLSearchParams(location.search),nonce=params.get('nonce')||'',video=document.getElementById('v'),start=document.getElementById('start'),take=document.getElementById('take'),cancel=document.getElementById('cancel'),status=document.getElementById('status'),stream=null,done=false;
+ function say(t,bad){status.textContent=t;status.className='status'+(bad?' err':'')}
+ function stop(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+ function send(type,extra){if(!window.opener){say('Tab SFA MIX tidak terhubung. Tutup halaman ini dan ulangi dari tombol Kunjungi.',true);return false;}window.opener.postMessage(Object.assign({type:type,nonce:nonce},extra||{}),'*');return true;}
+ async function startCamera(){
+  if(!nonce){say('Sesi kamera tidak valid. Kembali ke SFA MIX dan coba lagi.',true);return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('Browser tidak mendukung kamera. Gunakan Chrome terbaru melalui HTTPS.',true);return;}
+  start.disabled=true;say('Meminta izin kamera…');
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});video.srcObject=stream;await video.play();start.classList.add('hidden');take.classList.remove('hidden');say('Kamera siap. Ambil foto bagian depan toko.');}
+  catch(e){start.disabled=false;say('Tidak bisa membuka kamera: '+(e&&e.message||e)+' . Periksa izin kamera untuk halaman ini.',true);}
+ }
+ start.addEventListener('click',startCamera);
+ take.addEventListener('click',function(){
+  if(done||!video.videoWidth||!video.videoHeight){say('Kamera belum siap. Tunggu gambar tampil.',true);return;}
+  take.disabled=true;
+  try{
+   var max=1280,scale=Math.min(1,max/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement('canvas');canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+   var quality=.72,data=canvas.toDataURL('image/jpeg',quality);
+   while(data.length>1750000&&quality>.42){quality-=.07;data=canvas.toDataURL('image/jpeg',quality);}
+   if(data.length>1800000){take.disabled=false;say('Ukuran foto terlalu besar. Ambil ulang dari jarak lebih dekat.',true);return;}
+   done=true;stop();say('Foto terkirim ke SFA MIX.');
+   if(send('SFA_CAMERA_CAPTURED',{photoData:data})){setTimeout(function(){window.close()},500);}else{done=false;take.disabled=false;}
+  }catch(e){take.disabled=false;say('Foto gagal diproses: '+(e.message||e),true);}
+ });
+ cancel.addEventListener('click',function(){stop();send('SFA_CAMERA_CANCEL');window.close();});
+ window.addEventListener('pagehide',stop);
+ // Coba otomatis; bila browser menahan prompt, tombol Aktifkan Kamera tetap tersedia.
+ startCamera();
+})();
+</script>
+</body></html>
